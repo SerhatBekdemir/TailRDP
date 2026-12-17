@@ -84,7 +84,9 @@ final class RDPLauncher: ObservableObject {
             "/bpp:\(s.bpp)"
         ]
         if s.fullscreen {
-            appendFullscreenArguments(to: &a, settings: s)
+            // Native display size; the dynamic flag keeps the remote matched after leaving fullscreen.
+            // Needs FreeRDP >= 3.34 on macOS (earlier builds hide the menu bar and lag in /f).
+            a += ["/f", "+dynamic-resolution"]
         } else if s.dynamicResolution {
             a.append("/dynamic-resolution")
         } else {
@@ -97,13 +99,6 @@ final class RDPLauncher: ObservableObject {
         // Gnome Remote Desktop: auto-reconnect causes black-screen stalls after pause.
         if s.autoReconnect, !profile.isLinux { a.append("+auto-reconnect") }
         return a
-    }
-
-    /// macOS: normal window at chosen resolution; use the window's green button for native fullscreen.
-    private func appendFullscreenArguments(to args: inout [String], settings: RDPSettings) {
-        args.append("/size:\(settings.width)x\(settings.height)")
-        args.append("+dynamic-resolution")
-        args.append("/floatbar:sticky:on,default:visible,show:fullscreen")
     }
 
     func launch(profile: HostProfile) async -> String? {
@@ -132,11 +127,23 @@ final class RDPLauncher: ObservableObject {
         let errPipe = Pipe()
         proc.standardError = errPipe
         stderrPipes[profile.id] = errPipe
+        // FreeRDP logs every WARN/ERROR to stderr for the whole session. Unread, the pipe
+        // fills (64 KiB) and the client blocks mid-write: a frozen window. Drain it live.
+        let stderrTail = StderrTail()
+        errPipe.fileHandleForReading.readabilityHandler = { handle in
+            let chunk = handle.availableData
+            if chunk.isEmpty {
+                handle.readabilityHandler = nil
+            } else {
+                stderrTail.append(chunk)
+            }
+        }
 
         let profileID = profile.id
         proc.terminationHandler = { [weak self] finished in
-            let stderrData = errPipe.fileHandleForReading.readDataToEndOfFile()
-            let stderrText = String(decoding: stderrData, as: UTF8.self)
+            errPipe.fileHandleForReading.readabilityHandler = nil
+            stderrTail.append(errPipe.fileHandleForReading.readDataToEndOfFile())
+            let stderrText = stderrTail.text
             let reason: String
             switch finished.terminationReason {
             case .exit: reason = "exit"
@@ -217,5 +224,25 @@ final class RDPLauncher: ObservableObject {
             proc.waitUntilExit()
             try? await Task.sleep(for: .milliseconds(250))
         }.value
+    }
+}
+
+/// Last bytes of a client's stderr — enough for session-end classification, bounded for long sessions.
+final class StderrTail: @unchecked Sendable {
+    private let lock = NSLock()
+    private var data = Data()
+    private let limit: Int
+
+    init(limit: Int = 64 * 1024) { self.limit = limit }
+
+    func append(_ chunk: Data) {
+        lock.lock(); defer { lock.unlock() }
+        data.append(chunk)
+        if data.count > limit { data = Data(data.suffix(limit)) }
+    }
+
+    var text: String {
+        lock.lock(); defer { lock.unlock() }
+        return String(decoding: data, as: UTF8.self)
     }
 }

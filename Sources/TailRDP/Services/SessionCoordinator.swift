@@ -72,8 +72,6 @@ enum SessionCoordinator {
             statusParts.append("Resuming paused session")
         } else if useFallback {
             statusParts.append("Connecting with safe fallback (\(RDPSettings.safeFallback.connectSummary))")
-        } else if let last = base.lastWorking {
-            statusParts.append("Connecting with last good settings (\(last.settings.connectSummary))")
         } else {
             statusParts.append("Connecting (\(launchProfile.settings.connectSummary))")
         }

@@ -56,7 +56,7 @@ enum RDPDisplayMode: String, CaseIterable, Identifiable, Sendable {
         case .resizable:
             return "Drag the window edges to resize — the remote desktop follows."
         case .fullscreen:
-            return "Opens at your chosen resolution. Click the green fullscreen button on the RDP window when ready. Exit with Ctrl+⌘+F."
+            return "Opens fullscreen at this display's native size. Right Shift + Return switches between fullscreen and a window; the remote desktop resizes to match."
         }
     }
 }
@@ -78,8 +78,6 @@ struct RDPSettings: Codable, Equatable, Sendable {
     var smartReconnect: Bool = true
 
     static let `default` = RDPSettings()
-    static let recommendedFullscreenWidth = 1920
-    static let recommendedFullscreenHeight = 1080
 
     enum CodingKeys: String, CodingKey {
         case dynamicResolution, width, height, fullscreen, multiMonitor
@@ -152,25 +150,15 @@ struct RDPSettings: Codable, Equatable, Sendable {
         case .fullscreen:
             fullscreen = true
             dynamicResolution = false
-            multiMonitor = false
-            if !isRecommendedFullscreenResolution {
-                width = Self.recommendedFullscreenWidth
-                height = Self.recommendedFullscreenHeight
-            }
         }
+        normalizeDisplayOptions()
     }
 
+    /// The span toggle is only shown for a fixed window; a hidden stale `/multimon` turned
+    /// resizable windows into fullscreen-on-every-monitor.
     mutating func normalizeDisplayOptions() {
-        if fullscreen {
-            dynamicResolution = false
-            multiMonitor = false
-        } else if dynamicResolution {
-            fullscreen = false
-        }
-    }
-
-    var isRecommendedFullscreenResolution: Bool {
-        width == Self.recommendedFullscreenWidth && height == Self.recommendedFullscreenHeight
+        if fullscreen { dynamicResolution = false }
+        if fullscreen || dynamicResolution { multiMonitor = false }
     }
 }
 
@@ -194,7 +182,7 @@ extension RDPSettings {
         case .resizable:
             display = "resizable"
         case .fullscreen:
-            display = "fullscreen \(width)×\(height)"
+            display = "fullscreen"
         }
         return "\(display), \(codec.rawValue), \(network.rawValue)"
     }

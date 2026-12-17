@@ -1,12 +1,29 @@
 # Changelog
 
-All notable changes to TailRDP. Version **1.0.3** matches `build.sh` / Info.plist.
+All notable changes to TailRDP. Version **1.0.4** matches `build.sh` / Info.plist.
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ---
 
-## [1.0.3] — 2026-08-15
+## [1.0.4] — 2026-12-17
+
+- Connect now uses the settings in the form. The last good snapshot used to win over them, so a new display mode or resolution was silently ignored, and a single good session in safe fallback left the host on 16-bit 1920×1080 for good.
+- Fullscreen is real fullscreen again (`/f` + `+dynamic-resolution`) at the display's native size. Right Shift + Return toggles it; the remote desktop resizes to match. Needs FreeRDP 3.34+ on macOS.
+- A hidden "Span multiple monitors" setting no longer turns a resizable window into fullscreen on every monitor.
+- Two tailnet peers with the same hostname no longer create duplicate profiles that crash the next refresh.
+- The Files tab lists remote folders off the main thread; an offline host no longer freezes the app.
+- Put `--` before the ssh/scp target, so an imported profile with a username like `-oProxyCommand=…` cannot run local commands.
+- An unreadable `profiles.json` or `credentials.json` is kept as `<name>.bad-<time>` instead of being overwritten by the next save.
+- scp uses the legacy protocol (`-O`) with single-quoted remote paths both ways; names with spaces or quotes now copy.
+- A FreeRDP or Tailscale install made while the app runs is found without a relaunch.
+- A remote script that fails its pinned checksum now fails loudly instead of reporting success.
+- Manually added hosts stay visible when offline hosts are hidden.
+- The host detail view binds by id, so deleting a host during a connect cannot crash the app.
+- Keychain migration reads each password on its own (macOS rejects the bulk read) and deletes only what it imported.
+- Drain FreeRDP's stderr during the session. It was read only at exit, so a long or noisy session filled the pipe and froze the client window.
+
+ — 2026-08-15
 
 - Wake a powered-off host with a Wake-on-LAN magic packet when you press Connect, then wait for it to return to the tailnet before dialing RDP. A timeout reports and still lets the connect proceed.
 - Learn each host's MAC and LAN address from this Mac's ARP table while the host is seen directly on the network, and keep them after it goes offline. Endpoints that resolve to the default gateway are rejected — behind one NAT, Tailscale can report the router's hairpin address, and the packet would go nowhere.

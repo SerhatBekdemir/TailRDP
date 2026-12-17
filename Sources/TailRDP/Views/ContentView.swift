@@ -40,8 +40,12 @@ struct ContentView: View {
             PeerSidebar(selection: $selection)
                 .navigationSplitViewColumnWidth(min: 240, ideal: 260, max: 320)
         } detail: {
-            if let id = selection, let idx = store.profiles.firstIndex(where: { $0.id == id }) {
-                HostDetailView(profile: $store.profiles[idx])
+            if let id = selection, let current = store.profile(id: id) {
+                // By id, not index: a host deleted during an await shifted indexes and trapped.
+                HostDetailView(profile: Binding(
+                    get: { store.profile(id: id) ?? current },
+                    set: { new in store.update(id: id) { $0 = new } }
+                ))
                     .id(id)
             } else {
                 ContentUnavailableView(

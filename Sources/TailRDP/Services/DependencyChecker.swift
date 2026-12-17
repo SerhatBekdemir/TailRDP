@@ -44,9 +44,12 @@ enum DependencyChecker {
         lock.unlock()
         let path = candidates.first { FileManager.default.isExecutableFile(atPath: $0) }
         let result = (found: path != nil, path: path)
-        lock.lock()
-        cache[key] = result
-        lock.unlock()
+        // Cache hits only: a tool installed while the app runs (brew install) must be found.
+        if path != nil {
+            lock.lock()
+            cache[key] = result
+            lock.unlock()
+        }
         return result
     }
 

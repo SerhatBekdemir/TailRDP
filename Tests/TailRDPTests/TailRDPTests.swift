@@ -237,31 +237,32 @@ final class RemoteScriptLoaderTests: XCTestCase {
 }
 
 final class RDPSettingsTests: XCTestCase {
-    func testDisplayModeFullscreenSetsRecommendedResolution() {
+    func testDisplayModeFullscreenKeepsFixedWindowSize() {
         var settings = RDPSettings()
         settings.width = 2560
         settings.height = 1440
+        settings.multiMonitor = true
         settings.apply(displayMode: .fullscreen)
         XCTAssertTrue(settings.fullscreen)
         XCTAssertFalse(settings.dynamicResolution)
         XCTAssertFalse(settings.multiMonitor)
-        XCTAssertEqual(settings.width, 1920)
-        XCTAssertEqual(settings.height, 1080)
+        // Fullscreen uses the display's size; the fixed-window size survives a round trip.
+        settings.apply(displayMode: .window)
+        XCTAssertEqual(settings.width, 2560)
+        XCTAssertEqual(settings.height, 1440)
     }
 
-    func testDisplayModePreservesCustomFullscreenResolution() {
+    func testResizableClearsHiddenMultiMonitor() {
         var settings = RDPSettings()
-        settings.width = 1920
-        settings.height = 1080
-        settings.apply(displayMode: .fullscreen)
-        XCTAssertEqual(settings.width, 1920)
-        XCTAssertEqual(settings.height, 1080)
+        settings.multiMonitor = true
+        settings.apply(displayMode: .resizable)
+        XCTAssertFalse(settings.multiMonitor)
     }
 
     func testConnectSummaryIncludesFullscreen() {
         var settings = RDPSettings()
         settings.apply(displayMode: .fullscreen)
-        XCTAssertTrue(settings.connectSummary.contains("fullscreen 1920×1080"))
+        XCTAssertTrue(settings.connectSummary.hasPrefix("fullscreen,"))
     }
 
     func testNormalizeClearsConflictingFlags() {
@@ -367,7 +368,7 @@ final class RDPLauncherArgumentTests: XCTestCase {
     }
 
     @MainActor
-    func testMacFullscreenUsesNativePresentation() {
+    func testFullscreenUsesNativeDisplaySize() {
         let launcher = RDPLauncher()
         var settings = RDPSettings()
         settings.fullscreen = true
@@ -379,17 +380,10 @@ final class RDPLauncherArgumentTests: XCTestCase {
             settings: settings, lastRemoteDir: ""
         )
         let args = launcher.buildArguments(for: profile, password: nil)
-        #if os(macOS)
-        XCTAssertFalse(args.contains("/f"))
-        XCTAssertFalse(args.contains("-decorations"))
-        XCTAssertTrue(args.contains("/size:1920x1080"))
-        XCTAssertTrue(args.contains("+dynamic-resolution"))
-        XCTAssertTrue(args.contains("/floatbar:sticky:on,default:visible,show:fullscreen"))
-        XCTAssertFalse(args.contains("/size:2560x1440"))
-        #else
         XCTAssertTrue(args.contains("/f"))
-        XCTAssertTrue(args.contains("/size:1920x1080"))
-        #endif
+        XCTAssertTrue(args.contains("+dynamic-resolution"))
+        XCTAssertFalse(args.contains { $0.hasPrefix("/size:") })
+        XCTAssertFalse(args.contains("/multimon"))
     }
 }
 
@@ -425,15 +419,22 @@ final class HostProfileCredentialTests: XCTestCase {
         )
         XCTAssertEqual(profile.connectSettings, profile.settings)
 
+        // An edited form must win over the last good snapshot.
         var lastGood = RDPSettings.default
         lastGood.width = 1600
         profile.lastWorking = LastWorkingSnapshot(settings: lastGood, savedAt: Date())
-        XCTAssertEqual(profile.connectSettings, lastGood)
+        profile.settings.apply(displayMode: .fullscreen)
+        XCTAssertEqual(profile.connectSettings, profile.settings)
 
         profile.health.consecutiveFailures = 2
         XCTAssertTrue(profile.usesSafeFallback)
         XCTAssertEqual(profile.connectSettings, .safeFallback)
         XCTAssertEqual(profile.profileForConnect().settings, .safeFallback)
+
+        // A good session resets health; fallback must not stick.
+        profile.lastWorking = LastWorkingSnapshot(settings: .safeFallback, savedAt: Date())
+        profile.sessionHealth = SessionHealth(lastEndKind: .loggedOut)
+        XCTAssertEqual(profile.connectSettings, profile.settings)
     }
 }
 
@@ -561,6 +562,23 @@ final class ProfileStoreMergeTests: XCTestCase {
 
         store.merge(peers: [])
         XCTAssertFalse(store.profiles[0].online)
+    }
+
+    func testMergeSameHostnameTwiceDoesNotDuplicateOrTrap() {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TailRDPTests-\(UUID().uuidString)/profiles.json")
+        let store = ProfileStore(testProfilesURL: url)
+        let a = TailscalePeer(
+            id: "ubuntu", hostName: "ubuntu", dnsName: "ubuntu.ts.net", os: "linux",
+            ipv4: "100.64.0.1", online: true, isSelf: false
+        )
+        let b = TailscalePeer(
+            id: "ubuntu", hostName: "ubuntu", dnsName: "ubuntu-1.ts.net", os: "linux",
+            ipv4: "100.64.0.9", online: true, isSelf: false
+        )
+        store.merge(peers: [a, b])
+        store.merge(peers: [a, b])
+        XCTAssertEqual(store.profiles.count, 1)
     }
 
     func testMergeSkipsSelfPeer() {
@@ -995,5 +1013,51 @@ final class WakeOnLANTests: XCTestCase {
         """
         let peer = TailscaleService.parse(json)?.peers.first
         XCTAssertEqual(peer?.lanAddress, "192.168.1.73")
+    }
+}
+
+final class StderrTailTests: XCTestCase {
+    func testKeepsOnlyTheNewestBytes() {
+        let tail = StderrTail(limit: 8)
+        tail.append(Data("0123456789".utf8))
+        tail.append(Data("ab".utf8))
+        XCTAssertEqual(tail.text, "456789ab")
+    }
+}
+
+@MainActor
+final class AuditFixTests: XCTestCase {
+    private func tempURL(_ name: String) -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("TailRDPTests-\(UUID().uuidString)/\(name)")
+    }
+
+    func testUnreadableProfilesFileIsKeptNotOverwritten() throws {
+        let url = tempURL("profiles.json")
+        let store = ProfileStore(testProfilesURL: url)
+        try Data("[{\"id\":\"broken\"}]".utf8).write(to: url)
+        store.load()
+        XCTAssertTrue(store.profiles.isEmpty)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        XCTAssertTrue(kept.contains { $0.hasPrefix("profiles.json.bad-") })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testManualHostVisibleWhileOfflineHidden() {
+        UserDefaults.standard.removeObject(forKey: AppSettingsKey.showOffline)
+        let store = ProfileStore(testProfilesURL: tempURL("profiles.json"))
+        XCTAssertNil(store.addManualHost(displayName: "NAS", address: "192.168.1.5"))
+        store.merge(peers: [])
+        XCTAssertEqual(store.visibleProfiles.map(\.id), ["nas"])
+    }
+
+    func testScpRemotePathQuotesForRemoteShell() {
+        let profile = HostProfile(
+            id: "box", hostName: "box", displayName: "box", address: "100.64.0.1", os: "linux",
+            online: true, rdpUsername: "u", sshUsername: "u", rdpPort: 3389,
+            settings: .default, lastRemoteDir: ""
+        )
+        XCTAssertEqual(SFTPService.scpRemotePath(profile, path: "/home/u/My Docs"), "u@100.64.0.1:'/home/u/My Docs'")
+        XCTAssertEqual(SFTPService.scpRemotePath(profile, path: "it's"), "u@100.64.0.1:'it'\\''s'")
     }
 }

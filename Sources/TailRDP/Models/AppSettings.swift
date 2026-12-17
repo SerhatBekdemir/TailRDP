@@ -2,7 +2,7 @@ import Foundation
 
 enum AppIdentity {
     static let baseName = "TailRDP"
-    static let fallbackVersion = "1.0.3"
+    static let fallbackVersion = "1.0.4"
 
     static var version: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? fallbackVersion
@@ -35,6 +35,17 @@ enum AppDataDir {
         override ?? FileManager.default
             .urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("TailRDP", isDirectory: true)
+    }
+
+    /// Rename an unreadable data file to `<name>.bad-<unix time>` so a later save cannot overwrite it.
+    static func moveAside(_ url: URL) {
+        let dest = url.appendingPathExtension("bad-\(Int(Date().timeIntervalSince1970))")
+        do {
+            try FileManager.default.moveItem(at: url, to: dest)
+            AppLog.session.error("Unreadable \(url.lastPathComponent, privacy: .public) kept as \(dest.lastPathComponent, privacy: .public)")
+        } catch {
+            AppLog.session.error("Could not keep unreadable \(url.lastPathComponent, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        }
     }
 }
 

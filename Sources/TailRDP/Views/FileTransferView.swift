@@ -260,7 +260,8 @@ struct FileTransferView: View {
         remoteError = nil
         let p = profile
         let dir = remoteDir
-        remoteLoadTask = Task {
+        remoteLoadTask = Task.detached {
+            // Blocking ssh; a plain Task here inherits the main actor and beachballs the UI.
             let result = SFTPService.listRemote(p, path: dir)
             guard !Task.isCancelled else { return }
             await MainActor.run {

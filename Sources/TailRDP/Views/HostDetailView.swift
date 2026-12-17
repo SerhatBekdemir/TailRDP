@@ -163,7 +163,6 @@ struct HostDetailView: View {
         if profile.stickyBanner?.style == .paused { return "Resume your paused session" }
         if profile.stickyBanner?.needsCredentials == true { return "Update your saved sign-in" }
         if profile.stickyBanner?.style == .error { return "Reconnect after the last problem" }
-        if profile.lastWorking != nil { return "Connect using your last good settings" }
         return "Connect"
     }
 

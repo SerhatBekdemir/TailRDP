@@ -71,8 +71,12 @@ final class CredentialStore {
     // MARK: - Private
 
     private func loadFromDisk() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let dict = try? JSONDecoder().decode([String: String].self, from: data) else { return }
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard let dict = try? JSONDecoder().decode([String: String].self, from: data) else {
+            // The next set() would overwrite every saved password; keep the unreadable file.
+            AppDataDir.moveAside(fileURL)
+            return
+        }
         passwords = dict
     }
 
@@ -97,49 +101,56 @@ final class CredentialStore {
     private func migrateFromKeychainIfNeeded() {
         let flag = "app.tailrdp.keychainMigratedToFile"
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
-        defer { UserDefaults.standard.set(true, forKey: flag) }
 
         let context = LAContext()
         context.interactionNotAllowed = true
 
-        let query: [String: Any] = [
+        // macOS rejects kSecReturnData with kSecMatchLimitAll (errSecParam): list accounts first,
+        // then read each password on its own.
+        let listQuery: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: Self.service,
             kSecReturnAttributes as String: true,
-            kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitAll,
             kSecUseAuthenticationContext as String: context,
         ]
-
         var result: CFTypeRef?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        if status == errSecSuccess {
-            importKeychainItems(result)
-            if !passwords.isEmpty { _ = saveToDisk() }
+        let status = SecItemCopyMatching(listQuery as CFDictionary, &result)
+        if status == errSecItemNotFound {
+            UserDefaults.standard.set(true, forKey: flag)
+            return
         }
+        guard status == errSecSuccess else { return }  // retry next launch; delete nothing
 
-        let deleteQuery: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: Self.service,
-        ]
-        SecItemDelete(deleteQuery as CFDictionary)
-    }
-
-    private func importKeychainItems(_ result: CFTypeRef?) {
-        if let items = result as? [[String: Any]] {
-            for item in items { importKeychainItem(item) }
-        } else if let item = result as? [String: Any] {
-            importKeychainItem(item)
+        let accounts = ((result as? [[String: Any]]) ?? [])
+            .compactMap { $0[kSecAttrAccount as String] as? String }
+        var imported: [String] = []
+        for account in accounts {
+            var data: CFTypeRef?
+            let itemQuery: [String: Any] = [
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: Self.service,
+                kSecAttrAccount as String: account,
+                kSecReturnData as String: true,
+                kSecMatchLimit as String: kSecMatchLimitOne,
+                kSecUseAuthenticationContext as String: context,
+            ]
+            guard SecItemCopyMatching(itemQuery as CFDictionary, &data) == errSecSuccess,
+                  let bytes = data as? Data,
+                  let pwd = String(data: bytes, encoding: .utf8), !pwd.isEmpty else { continue }
+            if passwords[account] == nil { passwords[account] = pwd }
+            imported.append(account)
         }
-    }
+        guard imported.isEmpty || saveToDisk() else { return }
 
-    private func importKeychainItem(_ item: [String: Any]) {
-        guard let account = item[kSecAttrAccount as String] as? String,
-              let data = item[kSecValueData as String] as? Data,
-              let pwd = String(data: data, encoding: .utf8),
-              !pwd.isEmpty else { return }
-        if passwords[account] == nil {
-            passwords[account] = pwd
+        // Delete only what is now safe on disk; unreadable items stay for the next launch.
+        for account in imported {
+            SecItemDelete([
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: Self.service,
+                kSecAttrAccount as String: account,
+            ] as CFDictionary)
         }
+        if imported.count == accounts.count { UserDefaults.standard.set(true, forKey: flag) }
     }
 }
