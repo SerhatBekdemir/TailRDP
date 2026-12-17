@@ -34,10 +34,10 @@ struct HostProfile: Codable, Identifiable, Equatable, Sendable {
         health.usingSafeFallback || health.consecutiveFailures >= 2
     }
 
-    /// Settings used for the next Connect — safe fallback, last known good, or current form values.
+    /// Settings used for the next Connect: safe fallback after repeated failures, else the form values.
+    /// `lastWorking` is shown for reference only — letting it win silently ignored every display change.
     var connectSettings: RDPSettings {
-        if usesSafeFallback { return .safeFallback }
-        return lastWorking?.settings ?? settings
+        usesSafeFallback ? .safeFallback : settings
     }
 
     func profileForConnect() -> HostProfile {

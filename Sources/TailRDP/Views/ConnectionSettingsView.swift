@@ -50,23 +50,20 @@ struct ConnectionSettingsView: View {
                     Text("TailRDP is using safe fallback settings after recent failures. A successful session will restore your preferred settings.")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                } else if let last = profile.lastWorking {
-                    LabeledContent("Used when you Connect") {
-                        Text(last.settings.connectSummary).foregroundStyle(.secondary)
+                    Button("Use my settings on next Connect") {
+                        SessionCoordinator.promoteCurrentSettings(profileID: profile.id, store: store)
+                        if let updated = store.profile(id: profile.id) { profile = updated }
                     }
-                    Text("Saved \(last.savedAt.formatted(date: .abbreviated, time: .shortened)) after a good session.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
                 } else {
-                    Text("Connect will use the settings below. After a successful session, TailRDP remembers them automatically.")
+                    Text("Connect uses the settings below.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                    if let last = profile.lastWorking, last.settings != profile.settings {
+                        Text("Last good session: \(last.settings.connectSummary)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Button("Use current settings on next Connect") {
-                    SessionCoordinator.promoteCurrentSettings(profileID: profile.id, store: store)
-                    if let updated = store.profile(id: profile.id) { profile = updated }
-                }
-                .disabled(settingsMatchLastWorking)
             } header: {
                 Text("Connect settings")
             }
@@ -81,7 +78,7 @@ struct ConnectionSettingsView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                if profile.settings.displayMode != .resizable {
+                if profile.settings.displayMode == .window {
                     Picker("Resolution", selection: resolutionBinding) {
                         ForEach(resolutions, id: \.label) { res in
                             Text(res.recommended ? "\(res.label) — recommended" : res.label).tag(res.label)
@@ -90,9 +87,6 @@ struct ConnectionSettingsView: View {
                             Text(customResolutionLabel).tag(customResolutionLabel)
                         }
                     }
-                }
-
-                if profile.settings.displayMode == .window {
                     Toggle("Span multiple monitors", isOn: $profile.settings.multiMonitor)
                 }
 
@@ -199,10 +193,6 @@ struct ConnectionSettingsView: View {
 
     private func refreshStoredState() {
         hasStoredPassword = CredentialStore.shared.hasPassword(for: profile.id)
-    }
-
-    private var settingsMatchLastWorking: Bool {
-        profile.lastWorking?.settings == profile.settings
     }
 
     private var displayModeBinding: Binding<RDPDisplayMode> {

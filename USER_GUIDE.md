@@ -44,7 +44,7 @@ TailRDP is a thin wrapper: it launches `tailscale`, `sdl-freerdp`, and optionall
 ```sh
 git clone <your-repo> TailRDP && cd TailRDP
 ./build.sh
-# Distributable app is at dist/TailRDP-1.0.3.app; installed app is in /Applications
+# Distributable app is at dist/TailRDP-1.0.4.app; installed app is in /Applications
 INSTALL=1 ./build.sh   # copies to /Applications
 ```
 
@@ -52,7 +52,7 @@ INSTALL=1 ./build.sh   # copies to /Applications
 
 TailRDP is ad-hoc signed, not notarized. On first open:
 
-1. Finder → right-click `dist/TailRDP-1.0.3.app` → **Open**, confirm **Open** in the dialog, **or**
+1. Finder → right-click `dist/TailRDP-1.0.4.app` → **Open**, confirm **Open** in the dialog, **or**
 2. System Settings → Privacy & Security → allow TailRDP
 
 ---
@@ -139,7 +139,7 @@ FreeRDP’s built-in auto-reconnect is **disabled for Linux hosts** because it c
 
 - **Display name**, **address**, **port** (default 3389)
 - **Username** and **password** (local credentials file)
-- **Resolution** — fixed or dynamic
+- **Display mode** — fixed window (chosen resolution, optional span across monitors), resizable window (remote follows the window), or fullscreen (native display size; **Right Shift + Return** toggles fullscreen, needs FreeRDP 3.34+)
 - **Codec** — AVC444, AVC420, RemoteFX, progressive
 - **Network profile** — LAN, broadband, WAN, auto (maps to FreeRDP `/network:`)
 - **Clipboard**, **sound**, **⌘→Ctrl** remapping
@@ -154,15 +154,14 @@ The saved password is never stored in the command field or profile export. TailR
 
 ### Last good settings
 
-If a session runs successfully for ~45 seconds, its settings are saved as **last good**. The next Connect uses those unless you change settings or a crash triggers safe fallback.
+If a session runs successfully for ~45 seconds, its settings are saved as **last good** and shown for reference. Connect always uses the settings in the form.
 
-After repeated failures, TailRDP may connect with **safe fallback** (1920×1080, AVC420, 16 bpp, LAN) until a session succeeds.
+After repeated failures, TailRDP may connect with **safe fallback** (1920×1080, AVC420, 16 bpp, LAN) until a session succeeds. **Use my settings on next Connect** ends the fallback early.
 
 ### Advanced (Linux)
 
 - **Inspect remote session** — layout, active sessions, recent journal errors (SSH).
 - **Reset remote desktop** — backup/remove `monitors.xml`, terminate stuck Wayland sessions.
-- **Use current settings on next connect** — promote form values to last-good snapshot.
 
 ---
 

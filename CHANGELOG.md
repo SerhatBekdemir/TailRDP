@@ -1,12 +1,19 @@
 # Changelog
 
-All notable changes to TailRDP. Version **1.0.3** matches `build.sh` / Info.plist.
+All notable changes to TailRDP. Version **1.0.4** matches `build.sh` / Info.plist.
 
 Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
 ---
 
-## [1.0.3] — 2026-08-15
+## [1.0.4] — 2026-12-17
+
+- Connect now uses the settings in the form. The last good snapshot used to win over them, so a new display mode or resolution was silently ignored, and a single good session in safe fallback left the host on 16-bit 1920×1080 for good.
+- Fullscreen is real fullscreen again (`/f` + `+dynamic-resolution`) at the display's native size. Right Shift + Return toggles it; the remote desktop resizes to match. Needs FreeRDP 3.34+ on macOS.
+- A hidden "Span multiple monitors" setting no longer turns a resizable window into fullscreen on every monitor.
+- Drain FreeRDP's stderr during the session. It was read only at exit, so a long or noisy session filled the pipe and froze the client window.
+
+ — 2026-08-15
 
 - Wake a powered-off host with a Wake-on-LAN magic packet when you press Connect, then wait for it to return to the tailnet before dialing RDP. A timeout reports and still lets the connect proceed.
 - Learn each host's MAC and LAN address from this Mac's ARP table while the host is seen directly on the network, and keep them after it goes offline. Endpoints that resolve to the default gateway are rejected — behind one NAT, Tailscale can report the router's hairpin address, and the packet would go nowhere.
