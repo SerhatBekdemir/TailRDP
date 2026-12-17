@@ -38,8 +38,12 @@ final class ProfileStore: ObservableObject {
     }
 
     func load() {
-        guard let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([HostProfile].self, from: data) else { return }
+        guard let data = try? Data(contentsOf: url) else { return }
+        guard let list = try? JSONDecoder().decode([HostProfile].self, from: data) else {
+            // The next save would overwrite every saved host; keep the unreadable file.
+            AppDataDir.moveAside(url)
+            return
+        }
         let allowed = list.compactMap { profile -> HostProfile? in
             guard HostOS.isAllowedProfile(profile.os) else {
                 AppLog.session.info(
@@ -206,7 +210,9 @@ final class ProfileStore: ObservableObject {
             settings: .default,
             lastRemoteDir: ""
         )
-        profiles.append(profile)
+        var manual = profile
+        manual.isManual = true
+        profiles.append(manual)
         save()
         return nil
     }
@@ -214,7 +220,7 @@ final class ProfileStore: ObservableObject {
     var visibleProfiles: [HostProfile] {
         let showOffline = UserDefaults.standard.bool(forKey: AppSettingsKey.showOffline)
         if showOffline { return profiles }
-        return profiles.filter(\.online)
+        return profiles.filter { $0.online || $0.isManual }
     }
 
     /// When offline hosts are hidden, move selection to a visible host if needed.

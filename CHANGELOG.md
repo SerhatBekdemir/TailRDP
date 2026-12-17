@@ -14,6 +14,13 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Two tailnet peers with the same hostname no longer create duplicate profiles that crash the next refresh.
 - The Files tab lists remote folders off the main thread; an offline host no longer freezes the app.
 - Put `--` before the ssh/scp target, so an imported profile with a username like `-oProxyCommand=…` cannot run local commands.
+- An unreadable `profiles.json` or `credentials.json` is kept as `<name>.bad-<time>` instead of being overwritten by the next save.
+- scp uses the legacy protocol (`-O`) with single-quoted remote paths both ways; names with spaces or quotes now copy.
+- A FreeRDP or Tailscale install made while the app runs is found without a relaunch.
+- A remote script that fails its pinned checksum now fails loudly instead of reporting success.
+- Manually added hosts stay visible when offline hosts are hidden.
+- The host detail view binds by id, so deleting a host during a connect cannot crash the app.
+- Keychain migration reads each password on its own (macOS rejects the bulk read) and deletes only what it imported.
 - Drain FreeRDP's stderr during the session. It was read only at exit, so a long or noisy session filled the pipe and froze the client window.
 
  — 2026-08-15

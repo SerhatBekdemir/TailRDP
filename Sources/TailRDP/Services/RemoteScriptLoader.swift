@@ -25,7 +25,10 @@ enum RemoteScriptLoader {
             }
         }
         AppLog.ssh.error("Remote script \(script.rawValue, privacy: .public) checksum mismatch — refusing to run")
-        return ""
+        // An empty script exits 0, and callers then reported success for work that never ran.
+        return script == .report
+            ? "raise SystemExit('TailRDP: remote script checksum mismatch')"
+            : "echo 'TailRDP: remote script checksum mismatch' >&2; exit 97"
     }
 
     static func reportScript(sinceMinutes: Int?) -> String {

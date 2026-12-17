@@ -23,6 +23,8 @@ struct HostProfile: Codable, Identifiable, Equatable, Sendable {
     /// magic packet needs. Kept after the host goes offline; that is the whole point.
     var wakeMAC: String?
     var wakeLANAddress: String?
+    /// Added by hand, not discovered: Tailscale never reports it online, so it must not be hidden.
+    var isManual: Bool = false
 
     var health: SessionHealth {
         get { sessionHealth ?? SessionHealth() }
@@ -85,6 +87,7 @@ struct HostProfile: Codable, Identifiable, Equatable, Sendable {
         case launchCommandOverride
         case lastWorking, sessionHealth, stickyBanner
         case wakeMAC, wakeLANAddress
+        case isManual
     }
 
     /// A magic packet can only be built once we have seen this host on the LAN.
@@ -141,6 +144,7 @@ struct HostProfile: Codable, Identifiable, Equatable, Sendable {
             .flatMap { WakeOnLAN.normalized(mac: $0) }
         wakeLANAddress = try c.decodeIfPresent(String.self, forKey: .wakeLANAddress)
             .flatMap { WakeOnLAN.isPrivateIPv4($0) ? $0 : nil }
+        isManual = try c.decodeIfPresent(Bool.self, forKey: .isManual) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -162,6 +166,7 @@ struct HostProfile: Codable, Identifiable, Equatable, Sendable {
         try c.encodeIfPresent(stickyBanner, forKey: .stickyBanner)
         try c.encodeIfPresent(wakeMAC, forKey: .wakeMAC)
         try c.encodeIfPresent(wakeLANAddress, forKey: .wakeLANAddress)
+        if isManual { try c.encode(isManual, forKey: .isManual) }
     }
 
     static func make(from peer: TailscalePeer) -> HostProfile {

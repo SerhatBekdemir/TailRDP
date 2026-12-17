@@ -1024,3 +1024,40 @@ final class StderrTailTests: XCTestCase {
         XCTAssertEqual(tail.text, "456789ab")
     }
 }
+
+@MainActor
+final class AuditFixTests: XCTestCase {
+    private func tempURL(_ name: String) -> URL {
+        FileManager.default.temporaryDirectory
+            .appendingPathComponent("TailRDPTests-\(UUID().uuidString)/\(name)")
+    }
+
+    func testUnreadableProfilesFileIsKeptNotOverwritten() throws {
+        let url = tempURL("profiles.json")
+        let store = ProfileStore(testProfilesURL: url)
+        try Data("[{\"id\":\"broken\"}]".utf8).write(to: url)
+        store.load()
+        XCTAssertTrue(store.profiles.isEmpty)
+        let kept = try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        XCTAssertTrue(kept.contains { $0.hasPrefix("profiles.json.bad-") })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func testManualHostVisibleWhileOfflineHidden() {
+        UserDefaults.standard.removeObject(forKey: AppSettingsKey.showOffline)
+        let store = ProfileStore(testProfilesURL: tempURL("profiles.json"))
+        XCTAssertNil(store.addManualHost(displayName: "NAS", address: "192.168.1.5"))
+        store.merge(peers: [])
+        XCTAssertEqual(store.visibleProfiles.map(\.id), ["nas"])
+    }
+
+    func testScpRemotePathQuotesForRemoteShell() {
+        let profile = HostProfile(
+            id: "box", hostName: "box", displayName: "box", address: "100.64.0.1", os: "linux",
+            online: true, rdpUsername: "u", sshUsername: "u", rdpPort: 3389,
+            settings: .default, lastRemoteDir: ""
+        )
+        XCTAssertEqual(SFTPService.scpRemotePath(profile, path: "/home/u/My Docs"), "u@100.64.0.1:'/home/u/My Docs'")
+        XCTAssertEqual(SFTPService.scpRemotePath(profile, path: "it's"), "u@100.64.0.1:'it'\\''s'")
+    }
+}

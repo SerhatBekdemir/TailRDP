@@ -101,21 +101,17 @@ enum SFTPService {
         if remoteIODisabled {
             return .fail("Remote I/O disabled for local QA")
         }
-        let args = commonOpts + ["-r", "--"] + localPaths + ["\(target(profile)):\(remoteDir)"]
+        let args = commonOpts + ["-O", "-r", "--"] + localPaths + [scpRemotePath(profile, path: remoteDir)]
         let res = ProcessRunner.run(scp, args)
         return res.ok
             ? .success("Pushed \(localPaths.count) item(s) → \(remoteDir)")
             : .fail(res.stderr.isEmpty ? "scp failed (exit \(res.exitCode))" : res.stderr)
     }
 
-    /// Escape a remote path for scp `user@host:path` syntax.
-    private static func scpRemotePath(_ profile: HostProfile, path: String) -> String {
-        if path.contains(" ") || path.contains("'") || path.contains("\"") {
-            let escaped = path.replacingOccurrences(of: "\\", with: "\\\\")
-                .replacingOccurrences(of: "\"", with: "\\\"")
-            return "\(target(profile)):\"\(escaped)\""
-        }
-        return "\(target(profile)):\(path)"
+    /// `user@host:path` for scp `-O` (legacy protocol): the remote shell parses the path, so
+    /// single-quote it. Default SFTP mode does not unquote, so push and pull pin `-O` to agree.
+    static func scpRemotePath(_ profile: HostProfile, path: String) -> String {
+        "\(target(profile)):'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     static func pull(_ profile: HostProfile, remotePaths: [String], localDir: String) -> Result<String, AppError> {
@@ -124,7 +120,7 @@ enum SFTPService {
             return .fail("Remote I/O disabled for local QA")
         }
         let sources = remotePaths.map { scpRemotePath(profile, path: $0) }
-        let args = commonOpts + ["-r", "--"] + sources + [localDir]
+        let args = commonOpts + ["-O", "-r", "--"] + sources + [localDir]
         let res = ProcessRunner.run(scp, args)
         return res.ok
             ? .success("Pulled \(remotePaths.count) item(s) → \(localDir)")
