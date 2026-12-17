@@ -229,7 +229,9 @@ final class ProfileStore: ObservableObject {
     /// candidates; mark vanished hosts offline.
     func merge(peers: [TailscalePeer]) {
         var dirty = false
-        let indexByID = Dictionary(uniqueKeysWithValues: profiles.enumerated().map { ($0.element.id, $0.offset) })
+        // Two peers can share a hostname (same id); first wins, never trap or append twice.
+        var indexByID = Dictionary(profiles.enumerated().map { ($0.element.id, $0.offset) },
+                                   uniquingKeysWith: { first, _ in first })
 
         for peer in peers {
             if let i = indexByID[peer.id] {
@@ -254,6 +256,7 @@ final class ProfileStore: ObservableObject {
                     dirty = true
                 }
             } else if peer.isRDPCandidate {
+                indexByID[peer.id] = profiles.count
                 profiles.append(HostProfile.make(from: peer))
                 dirty = true
             }

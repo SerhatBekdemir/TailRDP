@@ -564,6 +564,23 @@ final class ProfileStoreMergeTests: XCTestCase {
         XCTAssertFalse(store.profiles[0].online)
     }
 
+    func testMergeSameHostnameTwiceDoesNotDuplicateOrTrap() {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("TailRDPTests-\(UUID().uuidString)/profiles.json")
+        let store = ProfileStore(testProfilesURL: url)
+        let a = TailscalePeer(
+            id: "ubuntu", hostName: "ubuntu", dnsName: "ubuntu.ts.net", os: "linux",
+            ipv4: "100.64.0.1", online: true, isSelf: false
+        )
+        let b = TailscalePeer(
+            id: "ubuntu", hostName: "ubuntu", dnsName: "ubuntu-1.ts.net", os: "linux",
+            ipv4: "100.64.0.9", online: true, isSelf: false
+        )
+        store.merge(peers: [a, b])
+        store.merge(peers: [a, b])
+        XCTAssertEqual(store.profiles.count, 1)
+    }
+
     func testMergeSkipsSelfPeer() {
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent("TailRDPTests-\(UUID().uuidString)/profiles.json")

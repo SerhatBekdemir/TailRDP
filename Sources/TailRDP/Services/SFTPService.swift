@@ -23,6 +23,8 @@ enum SFTPService {
         "-o", "BatchMode=yes"
     ]
 
+    /// Every ssh/scp call puts `--` before this: an imported profile's username could
+    /// otherwise start with `-` and be parsed as an option (e.g. `-oProxyCommand=…`).
     static func target(_ p: HostProfile) -> String { "\(p.sshUsername)@\(p.address)" }
 
     /// Run a shell script on the remote host over SSH. Blocking — use from a Task.
@@ -31,7 +33,7 @@ enum SFTPService {
             return ProcessResult(stdout: "", stderr: "Remote I/O disabled for local QA", exitCode: 125)
         }
         let start = Date()
-        let res = ProcessRunner.run(ssh, commonOpts + [target(profile), script])
+        let res = ProcessRunner.run(ssh, commonOpts + ["--", target(profile), script])
         let ms = Int(Date().timeIntervalSince(start) * 1000)
         AppLog.ssh.info(
             "SSH script on \(profile.id, privacy: .public) exit=\(res.exitCode) \(ms)ms"
@@ -72,7 +74,7 @@ enum SFTPService {
           fi
         done
         """
-        let res = ProcessRunner.run(ssh, commonOpts + [target(profile), script])
+        let res = ProcessRunner.run(ssh, commonOpts + ["--", target(profile), script])
         if res.stdout.contains("__ERR__cd") {
             return .fail("Cannot open \(path)")
         }
@@ -99,7 +101,7 @@ enum SFTPService {
         if remoteIODisabled {
             return .fail("Remote I/O disabled for local QA")
         }
-        let args = commonOpts + ["-r"] + localPaths + ["\(target(profile)):\(remoteDir)"]
+        let args = commonOpts + ["-r", "--"] + localPaths + ["\(target(profile)):\(remoteDir)"]
         let res = ProcessRunner.run(scp, args)
         return res.ok
             ? .success("Pushed \(localPaths.count) item(s) → \(remoteDir)")
@@ -122,7 +124,7 @@ enum SFTPService {
             return .fail("Remote I/O disabled for local QA")
         }
         let sources = remotePaths.map { scpRemotePath(profile, path: $0) }
-        let args = commonOpts + ["-r"] + sources + [localDir]
+        let args = commonOpts + ["-r", "--"] + sources + [localDir]
         let res = ProcessRunner.run(scp, args)
         return res.ok
             ? .success("Pulled \(remotePaths.count) item(s) → \(localDir)")

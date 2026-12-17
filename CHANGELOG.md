@@ -11,6 +11,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 - Connect now uses the settings in the form. The last good snapshot used to win over them, so a new display mode or resolution was silently ignored, and a single good session in safe fallback left the host on 16-bit 1920×1080 for good.
 - Fullscreen is real fullscreen again (`/f` + `+dynamic-resolution`) at the display's native size. Right Shift + Return toggles it; the remote desktop resizes to match. Needs FreeRDP 3.34+ on macOS.
 - A hidden "Span multiple monitors" setting no longer turns a resizable window into fullscreen on every monitor.
+- Two tailnet peers with the same hostname no longer create duplicate profiles that crash the next refresh.
+- The Files tab lists remote folders off the main thread; an offline host no longer freezes the app.
+- Put `--` before the ssh/scp target, so an imported profile with a username like `-oProxyCommand=…` cannot run local commands.
 - Drain FreeRDP's stderr during the session. It was read only at exit, so a long or noisy session filled the pipe and froze the client window.
 
  — 2026-08-15
